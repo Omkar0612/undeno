@@ -23,6 +23,7 @@ node parity/run.mjs kv serve      # only these
 | `src/config.mjs` | `deno.json`, `deno.lock`, import map |
 | `src/remote.mjs`, `src/download.mjs`, `src/npm.mjs` | `https:`, `jsr:` and `npm:` downloads |
 | `src/deno.mjs` | Puts the `Deno` global together |
+| `src/events.mjs` | `load`, `unload` and the other events on `globalThis` |
 | `src/fs.mjs`, `serve.mjs`, `process.mjs`, `kv.mjs`, `cron.mjs`, `test.mjs` | One part of the API each |
 | `parity/cases/*.ts` | Programs that must print the same on both. Files starting with `_` are helpers |
 

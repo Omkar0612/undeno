@@ -6,6 +6,7 @@ import { isatty } from "node:tty";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
+import "./events.mjs";
 import { cron } from "./cron.mjs";
 import { errors, NotInUndeno, translate } from "./errors.mjs";
 import { fileApi, FsFile, SeekMode } from "./fs.mjs";

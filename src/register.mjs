@@ -100,7 +100,8 @@ function hasUnusedImport(code) {
 // It goes on the first line to keep line numbers right.
 function withMain(source, url) {
   const set = `import.meta.main=${url === main};`;
-  return source.startsWith("#!") ? source.replace(/\n|$/, `\n${set}`).replace(/^#!/, "//") : set + source;
+  const loaded = url === main ? '\n;globalThis[Symbol.for("undeno.loaded")]();' : "";
+  return (source.startsWith("#!") ? source.replace(/\n|$/, `\n${set}`).replace(/^#!/, "//") : set + source) + loaded;
 }
 
 nodeModule.registerHooks({ resolve, load });
