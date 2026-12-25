@@ -85,12 +85,13 @@ function toJavaScript(source, extension, url) {
 
 // `import { SomeType } from "./types.ts"` without the word "type" is allowed in Deno, which leaves the import out.
 // With the types gone, such a name appears nowhere else in the file. Being wrong here only costs a compilation.
+const IMPORT = /^\s*import\s+([\w$]+)?\s*,?\s*(\{[^}]*\}|\*\s*as\s+[\w$]+)?\s*from\s*(["'])[^"']*\3/gm;
 function hasUnusedImport(code) {
-  for (const [, first = "", names = ""] of code.matchAll(/^\s*import\s+([\w$]+)?\s*,?\s*(\{[^}]*\}|\*\s*as\s+[\w$]+)?\s*from\b/gm)) {
+  const rest = code.replace(IMPORT, "").replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, "");
+  const used = new Set(rest.match(/[\w$]+/g));
+  for (const [, first = "", names = ""] of code.matchAll(IMPORT)) {
     const locals = names.replace(/[{}]/g, "").split(",").map((n) => n.trim().split(/\s+as\s+/).at(-1));
-    for (const name of [first, ...locals]) {
-      if (/^[\w$]+$/.test(name) && code.split(new RegExp(`(?<![\\w$])${name.replaceAll("$", "\\$")}(?![\\w$])`)).length <= 2) return true;
-    }
+    if ([first, ...locals].some((name) => /^[\w$]+$/.test(name) && !used.has(name))) return true;
   }
   return false;
 }
