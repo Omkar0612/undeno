@@ -35,7 +35,16 @@ const context = (t, name, parent) => ({
 
 const add = (extra) => (...args) => {
   const { name, fn, ignore, only } = { ...read(args), ...extra };
-  node.test(name, { skip: !!ignore, only: !!only }, (t) => fn(context(t, name)));
+  node.test(name, { skip: !!ignore, only: !!only }, async (t) => {
+    // As in Deno, a test cannot end the run with Deno.exit and so look as if it passed.
+    const { exit } = globalThis.Deno;
+    globalThis.Deno.exit = (code = 0) => { throw new Error(`Test case attempted to exit with exit code: ${code}`); };
+    try {
+      await fn(context(t, name));
+    } finally {
+      globalThis.Deno.exit = exit;
+    }
+  });
 };
 
 export const test = Object.assign(add({}), {

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { lockedVersion, requireLocked } from "./lock.mjs";
 
 export const cacheDir = process.env.UNDENO_DIR ??
   path.join(process.env.XDG_CACHE_HOME ?? process.env.LOCALAPPDATA ?? path.join(os.homedir(), ".cache"), "undeno");
@@ -35,10 +36,11 @@ export function download(url, { fresh = false } = {}) {
 }
 
 export function downloadModule(url, lock) {
-  const result = download(url);
-  const expected = lock.remote?.[result.url] ?? lock.remote?.[url];
+  const result = download(lock.redirects[url] ?? url);
+  const expected = lock.remote[result.url] ?? lock.remote[url];
   if (expected && expected !== sha256(result.source)) throw new Error(`${url} does not match deno.lock`);
   const manifest = jsrManifestFor(result.url, lock);
+  if (!expected && !manifest) requireLocked(lock, url);
   if (manifest && manifest.checksum !== `sha256-${sha256(result.source)}`) {
     throw new Error(`${url} does not match the checksum JSR published`);
   }
@@ -76,7 +78,8 @@ function jsrManifest(name, version, lock) {
   const id = `${name}@${version}`;
   if (!manifests.has(id)) {
     const { source } = download(`${JSR}${name}/${version}_meta.json`);
-    const expected = lock.jsr?.[id]?.integrity;
+    const expected = lock.jsr[id];
+    if (!expected) requireLocked(lock, `jsr:${id}`);
     if (expected && expected !== sha256(source)) throw new Error(`jsr:${id} does not match deno.lock`);
     manifests.set(id, JSON.parse(source));
   }
@@ -94,7 +97,7 @@ export function resolveJsr(specifier, lock) {
   const match = /^jsr:\/?(@[^/]+\/[^/@]+)(?:@([^/]*))?(\/.*)?$/.exec(specifier);
   if (!match) throw new Error(`undeno cannot read "${specifier}"`);
   const [, name, range = "*", subpath = ""] = match;
-  let version = lock.specifiers?.[`jsr:${name}@${range}`]?.split("_")[0];
+  let version = lockedVersion(lock, `jsr:${name}`, range);
   if (!version) {
     const pick = (fresh) => {
       const { versions } = JSON.parse(download(`${JSR}${name}/meta.json`, { fresh }).source);

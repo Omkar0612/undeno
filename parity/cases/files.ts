@@ -50,3 +50,5 @@ const file = await Deno.makeTempFile({ dir });
 show("temp", [dir.split("/").at(-1)!.startsWith("pre"), dir.endsWith("suf"), (await Deno.stat(file)).size]);
 await Deno.writeTextFile("stream.txt", ReadableStream.from(["a", "b"]));
 show("stream", await Deno.readTextFile("stream.txt"));
+show("fetch file", await (await fetch(new URL(`file://${Deno.cwd()}/a.txt`))).text());
+await fails("fetch missing file", () => fetch(new URL(`file://${Deno.cwd()}/none`)));

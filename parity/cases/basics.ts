@@ -1,3 +1,4 @@
+// exit code 3
 import { fails, show } from "./_show.ts";
 enum Color { Red, Green = 5 }
 namespace Space { export const inside = 1; }

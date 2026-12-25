@@ -15,6 +15,8 @@ const HELP = `Run your Deno project on Node.js without rewriting it.
 
 Options that go before the file name:
   -c, --config <file>    use this deno.json
+  --lock=<file>          use this deno.lock (--no-lock: use none)
+  --frozen               refuse anything that is not in deno.lock
   --env-file[=<file>]    load environment variables
   --watch                restart when a file changes
   --filter <text>        only run tests whose name matches (undeno test)
@@ -32,8 +34,8 @@ const fail = (message, code = 1) => {
 const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 22 || (major === 22 && minor < 18)) fail(`needs Node.js 22.18 or later, this is ${process.versions.node}`);
 
-const VALUE_FLAGS = new Set(["-c", "--config", "--filter", "--port", "--host", "--import-map", "--lock", "--location", "--seed", "--log-level", "-L", "--v8-flags", "--ext", "--cert"]);
-const IGNORED = /^(-[ARWNESI]|--(allow|deny|ignore|unstable|no-|check|lock|frozen|cached-only|reload|parallel|permission-set|trace-leaks|shuffle|coverage|fail-fast|doc|quiet|vendor|node-modules-dir|import-map|location|seed|log-level|v8-flags|ext|cert|minimum-dependency-age)\S*|-[rqLP])/;
+const VALUE_FLAGS = new Set(["-c", "--config", "--filter", "--port", "--host", "--import-map", "--location", "--seed", "--log-level", "-L", "--v8-flags", "--ext", "--cert"]);
+const IGNORED = /^(-[ARWNESI]|--(allow|deny|ignore|unstable|no-|check|cached-only|reload|parallel|permission-set|trace-leaks|shuffle|coverage|fail-fast|doc|quiet|vendor|node-modules-dir|import-map|location|seed|log-level|v8-flags|ext|cert|minimum-dependency-age)\S*|-[rqLP])/;
 
 function parse(argv) {
   const options = { node: [], scoped: false, all: false };
@@ -46,6 +48,9 @@ function parse(argv) {
     }
     if (VALUE_FLAGS.has(flag) && value === undefined) value = argv[++i];
     if (["-c", "--config"].includes(flag)) options.config = value;
+    else if (flag === "--lock") options.lock = value;
+    else if (flag === "--no-lock") options.noLock = true;
+    else if (flag === "--frozen") options.frozen = value !== "false";
     else if (flag === "--filter") options.filter = value;
     else if (flag === "--port") options.port = value;
     else if (flag === "--host") options.host = value;
@@ -59,12 +64,19 @@ function parse(argv) {
   return { options, rest: argv.slice(i) };
 }
 
+const configOptions = ({ config, lock, noLock, frozen }) => ({
+  config: config && path.resolve(config),
+  lock: lock && path.resolve(lock),
+  noLock,
+  frozen,
+});
+
 function start(nodeArgs, env, options) {
   const register = new URL("../src/register.mjs", import.meta.url).href;
   const args = ["--disable-warning=ExperimentalWarning", "--enable-source-maps", ...options.node, "--import", register, ...nodeArgs];
   const child = spawn(process.execPath, args, {
     stdio: "inherit",
-    env: { ...process.env, ...env, ...(options.config && { UNDENO_CONFIG: path.resolve(options.config) }) },
+    env: { ...process.env, ...env, UNDENO_OPTIONS: JSON.stringify(configOptions(options)) },
   });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => child.kill(signal));
   child.on("exit", (code, signal) => process.exit(code ?? (signal === "SIGINT" ? 130 : 143)));
@@ -91,7 +103,7 @@ function run(argv, serve = false) {
   }, options);
 }
 
-const TEST_FILE = /(^|[._])test\.m?[tj]s$/;
+const TEST_FILE = /(^|[._])test\.(m?[tj]s|[tj]sx)$/;
 function findTests(target) {
   if (!fs.existsSync(target)) fail(`file not found: ${target}`);
   if (!fs.statSync(target).isDirectory()) return [path.resolve(target)];
@@ -115,7 +127,7 @@ function test(argv) {
 
 async function task(argv) {
   const { options, rest: [name, ...args] } = parse(argv);
-  const { dir, tasks } = findConfig(process.cwd(), options.config);
+  const { dir, tasks } = findConfig(process.cwd(), configOptions(options));
   const describe = (t) => typeof t === "string" ? t : t.command ?? "";
   if (!name) {
     for (const [key, value] of Object.entries(tasks)) console.log(`- ${key}\n    ${describe(value)}`);

@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { after, before, test } from "node:test";
 import { mapSpecifier, parseJsonc } from "../src/config.mjs";
 import { parseSchedule } from "../src/cron.mjs";
+import { bounds, lockedVersion, readLock } from "../src/lock.mjs";
 import { parseNpm } from "../src/npm.mjs";
 import { pickVersion } from "../src/remote.mjs";
 
@@ -39,6 +40,7 @@ const undeno = (dir, ...args) => new Promise((resolve) => {
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 const greet = 'import { name } from "./name.ts";\nexport const hello = (): string => `hello ${name}`;\n';
 const nameTs = 'export const name: string = "jsr";\n';
+const older = 'export const hello = (): string => "older";\n';
 const pages = {
   "/old/mod.ts": { redirect: "/new/mod.ts" },
   "/new/mod.ts": { body: 'import { n } from "./dep.ts"; export const total: number = n + 1;' },
@@ -51,6 +53,10 @@ const pages = {
       manifest: { "/mod.ts": { checksum: `sha256-${hash(greet)}` }, "/name.ts": { checksum: `sha256-${hash(nameTs)}` } },
     }),
   },
+  "/jsr/@me/greet/1.0.0_meta.json": {
+    body: JSON.stringify({ exports: { ".": "./mod.ts" }, manifest: { "/mod.ts": { checksum: `sha256-${hash(older)}` } } }),
+  },
+  "/jsr/@me/greet/1.0.0/mod.ts": { body: older },
   "/jsr/@me/greet/2.0.0_meta.json": {
     body: JSON.stringify({ exports: { ".": "./mod.ts" }, manifest: { "/mod.ts": { checksum: `sha256-${hash("other")}` } } }),
   },
@@ -76,8 +82,7 @@ test("deno.jsonc", () => {
 
 test("import map", () => {
   const config = {
-    importsBase: "file:///p/deno.json",
-    imports: { "@/": "./src/", "@/x/": "./other/", std: "jsr:@std/path@1", "preact": "npm:preact@10", lib: "./lib.ts", "u/": "https://x.dev/" },
+    imports: { "@/": "file:///p/src/", "@/x/": "file:///p/other/", std: "jsr:@std/path@1", "preact": "npm:preact@10", lib: "file:///p/lib.ts", "u/": "https://x.dev/" },
   };
   const to = (s) => mapSpecifier(s, config);
   assert.equal(to("@/a.ts"), "file:///p/src/a.ts");
@@ -148,6 +153,89 @@ test("jsr packages", async () => {
   assert.equal(good.out, "hello jsr jsr\n", good.err);
   assert.match((await undeno(dir, "run", "-A", "bad.ts")).err, /does not match the checksum JSR published/);
   assert.match((await undeno(dir, "run", "-A", "none.ts")).err, /JSR has no version of @me\/greet that fits "9"/);
+});
+
+test("ranges that mean the same", () => {
+  for (const same of [["1", "^1.0.0", "1.x", "1.x.x"], ["~0.2.1", "^0.2.1"], ["1.2", "~1.2.0", "1.2.x"], ["", "*", "latest"], ["0.31", "~0.31.0"]]) {
+    assert.equal(new Set(same.map(bounds)).size, 1, same.join(" "));
+  }
+  for (const [a, b] of [["1.2.3", "^1.2.3"], ["^1.0.0", "^1.0.1"], ["^0.2.1", "^0.2.0"], ["2.0.0-rc.1", "2.0.0"], ["^1", "^2"]]) {
+    assert.notEqual(bounds(a), bounds(b), `${a} ${b}`);
+  }
+});
+
+test("deno.lock of every version", () => {
+  const dir = project({
+    "2.lock": { version: "2", remote: {}, npm: { specifiers: { "a@^1.0.0": "a@1.2.3" }, packages: { "a@1.2.3": { integrity: "x" } } } },
+    "3.lock": { version: "3", packages: { specifiers: { "jsr:@s/p@^1": "jsr:@s/p@1.0.8", "npm:a@1": "npm:a@1.2.3_b@2.0.0" },
+      jsr: { "@s/p@1.0.8": { integrity: "y" } }, npm: { "a@1.2.3_b@2.0.0": { integrity: "x" } } }, remote: {} },
+    "5.lock": { version: "5", specifiers: { "jsr:@s/p@1": "1.0.8", "npm:a@1": "1.2.3_b@2.0.0" },
+      jsr: { "@s/p@1.0.8": { integrity: "y" } }, npm: { "a@1.2.3_b@2.0.0": { integrity: "x" } } },
+  });
+  for (const version of [2, 3, 5]) {
+    const lock = readLock(path.join(dir, `${version}.lock`));
+    assert.equal(lockedVersion(lock, "npm:a", "^1.0.0"), "1.2.3");
+    assert.equal(lock.npm["a@1.2.3"], "x");
+    if (version > 2) assert.deepEqual([lockedVersion(lock, "jsr:@s/p", "^1.0.0"), lock.jsr["@s/p@1.0.8"]], ["1.0.8", "y"]);
+  }
+});
+
+test("a locked version stays, although there is a newer one", async () => {
+  const files = {
+    "deno.json": { imports: { greet: "jsr:@me/greet@^1.0.0" } },
+    "main.ts": 'import { hello } from "greet"; console.log(hello());',
+    "deno.lock": { version: "5", specifiers: { "jsr:@me/greet@1": "1.0.0" } },
+  };
+  const dir = project(files);
+  assert.equal((await undeno(dir, "run", "-A", "main.ts")).out, "older\n");
+  assert.equal((await undeno(dir, "run", "-A", "--no-lock", "main.ts")).out, "hello jsr\n");
+  assert.match((await undeno(dir, "run", "-A", "--frozen", "main.ts")).err, /is not in deno\.lock/);
+  const other = project({ ...files, "deno.lock": "", "other.lock": files["deno.lock"] });
+  fs.rmSync(path.join(other, "deno.lock"));
+  assert.equal((await undeno(other, "run", "-A", "--lock=other.lock", "main.ts")).out, "older\n");
+});
+
+test("deno.lock redirects", async () => {
+  const dir = project({
+    "main.ts": `import { n } from "${base}/moved.ts"; console.log(n);`,
+    "deno.json": {},
+    "deno.lock": { redirects: { [`${base}/moved.ts`]: `${base}/new/dep.ts` }, remote: { [`${base}/new/dep.ts`]: hash(pages["/new/dep.ts"].body) } },
+  });
+  assert.equal((await undeno(dir, "run", "-A", "--frozen", "main.ts")).out, "41\n");
+});
+
+test("npm packages have to match deno.lock", async () => {
+  const main = 'import kleur from "npm:kleur@4.1.5"; console.log(typeof kleur.red);';
+  const right = "sha512-o+NO+8WrRiQEE4/7nwRJhN1HWpVmJm511pBHUxPLtp0BUISzlBplORYSmTclCnJvQq2tKu/sgl3xVpkc7ZWuQQ==";
+  const lock = (integrity) => ({ version: "5", specifiers: { "npm:kleur@4.1.5": "4.1.5" }, npm: { "kleur@4.1.5": { integrity } } });
+  const good = await undeno(project({ "main.ts": main, "deno.json": {}, "deno.lock": lock(right) }), "run", "-A", "--frozen", "main.ts");
+  assert.equal(good.out, "function\n", good.err);
+  const bad = project({ "main.ts": main, "deno.json": {}, "deno.lock": lock("sha512-AAAA") });
+  for (let i = 0; i < 2; i++) { // the second time too: nothing bad may stay in the cache
+    const result = await undeno(bad, "run", "-A", "main.ts");
+    assert.equal(result.out, "");
+    assert.match(result.err, /npm:kleur@4\.1\.5 does not match deno\.lock/);
+  }
+});
+
+test("workspace members use the import map and lock file of the root", async () => {
+  const dir = project({
+    "deno.json": { workspace: ["./api"], imports: { greet: "jsr:@me/greet@1", "#shared/": "./shared/" } },
+    "deno.lock": { version: "5", specifiers: { "jsr:@me/greet@1": "1.0.0" } },
+    "shared/x.ts": 'export const x: string = "shared";',
+    "api/deno.json": { imports: { "#own": "./own.ts" } },
+    "api/own.ts": 'export const own = "own";',
+    "api/main.ts": 'import { hello } from "greet"; import { x } from "#shared/x.ts"; import { own } from "#own"; console.log(hello(), x, own);',
+  });
+  const result = await undeno(path.join(dir, "api"), "run", "-A", "main.ts");
+  assert.equal(result.out, "older shared own\n", result.err);
+});
+
+test("a test cannot end the run as if it passed", async () => {
+  const dir = project({ "a_test.tsx": 'Deno.test("leaves", () => { Deno.exit(0); });' });
+  const result = await undeno(dir, "test", "-A");
+  assert.equal(result.code, 1);
+  assert.match(result.out, /attempted to exit with exit code: 0/);
 });
 
 test("plain http is refused", async () => {

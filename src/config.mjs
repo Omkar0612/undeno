@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { readLock } from "./lock.mjs";
 
 /** JSON with comments and trailing commas. */
 export function parseJsonc(text) {
@@ -12,43 +13,60 @@ export function parseJsonc(text) {
   return JSON.parse(plain.replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_, string) => string ?? ""));
 }
 
-export function findConfig(from, explicit) {
-  if (explicit) return read(path.resolve(explicit));
-  for (let dir = path.resolve(from);; dir = path.dirname(dir)) {
-    for (const name of ["deno.json", "deno.jsonc"]) {
-      const file = path.join(dir, name);
-      if (fs.existsSync(file)) return read(file);
-    }
-    if (dir === path.dirname(dir)) return { dir: path.resolve(from), file: null, imports: {}, tasks: {}, lock: {} };
+const NAMES = ["deno.json", "deno.jsonc"];
+const configIn = (dir) => NAMES.map((name) => path.join(dir, name)).find((file) => fs.existsSync(file));
+
+/** options: { config, lock, noLock, frozen }, from the command line. */
+export function findConfig(from, { config: explicit, lock: lockFile, noLock, frozen } = {}) {
+  let file = explicit && path.resolve(explicit);
+  for (let dir = path.resolve(from); !file; dir = path.dirname(dir)) {
+    file = configIn(dir);
+    if (dir === path.dirname(dir)) break;
   }
+  const own = file ? read(file) : { dir: path.resolve(from), imports: {}, tasks: {} };
+  const root = file && !own.workspace ? workspaceRoot(own.dir) : null;
+  const lock = lockFile ? path.resolve(lockFile) : path.join((root ?? own).dir, "deno.lock");
+  return {
+    ...own,
+    imports: { ...root?.imports, ...own.imports },
+    compilerOptions: { ...root?.compilerOptions, ...own.compilerOptions },
+    tasks: { ...root?.tasks, ...own.tasks },
+    lock: readLock(noLock || own.lock === false || root?.lock === false ? null : lock, frozen),
+  };
+}
+
+/** The folder above that lists this one in "workspace". Its import map and lock file count here too. */
+function workspaceRoot(member) {
+  for (let dir = path.dirname(member); dir !== path.dirname(dir); dir = path.dirname(dir)) {
+    const file = configIn(dir);
+    const root = file && read(file);
+    if (root?.workspace) return root;
+  }
+  return null;
 }
 
 function read(file) {
-  const dir = path.dirname(file);
   const config = parseJsonc(fs.readFileSync(file, "utf8"));
-  let imports = config.imports ?? {};
-  let importsBase = file;
-  if (config.importMap && !config.imports) {
-    importsBase = path.resolve(dir, config.importMap);
-    imports = parseJsonc(fs.readFileSync(importsBase, "utf8")).imports ?? {};
-  }
-  const lockFile = path.join(dir, "deno.lock");
-  const lock = fs.existsSync(lockFile) ? JSON.parse(fs.readFileSync(lockFile, "utf8")) : {};
-  return { dir, file, imports, importsBase: pathToFileURL(importsBase).href, tasks: config.tasks ?? {}, compilerOptions: config.compilerOptions, lock };
+  const dir = path.dirname(file);
+  const mapFile = config.importMap && !config.imports ? path.resolve(dir, config.importMap) : file;
+  const map = mapFile === file ? config : parseJsonc(fs.readFileSync(mapFile, "utf8"));
+  const base = pathToFileURL(mapFile).href;
+  const imports = Object.fromEntries(Object.entries(map.imports ?? {}).map(([key, target]) => [key, absolute(target, base)]));
+  return { ...config, dir, imports, tasks: config.tasks ?? {} };
 }
 
 /** Applies the import map the way Deno does, including `@std/path/posix` for a `jsr:` or `npm:` entry. */
-export function mapSpecifier(specifier, { imports, importsBase }) {
+export function mapSpecifier(specifier, { imports }) {
   let best = null;
   for (const [key, target] of Object.entries(imports ?? {})) {
     if (typeof target !== "string") continue;
-    if (key === specifier) return absolute(target, importsBase);
+    if (key === specifier) return target;
     const prefix = key.endsWith("/") ? key : /^(jsr|npm):/.test(target) ? key + "/" : null;
     if (prefix && specifier.startsWith(prefix) && prefix.length > (best?.prefix.length ?? 0)) {
       best = { prefix, target: key.endsWith("/") ? target : target.replace(/\/?$/, "/") };
     }
   }
-  return best ? absolute(best.target + specifier.slice(best.prefix.length), importsBase) : specifier;
+  return best ? best.target + specifier.slice(best.prefix.length) : specifier;
 }
 
-const absolute = (target, base) => /^\.{0,2}\//.test(target) ? new URL(target, base).href : target;
+const absolute = (target, base) => typeof target === "string" && /^\.{0,2}\//.test(target) ? new URL(target, base).href : target;

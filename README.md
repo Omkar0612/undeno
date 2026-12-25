@@ -17,7 +17,7 @@ It needs Node.js 22.18 or later.
 |---|---|
 | TypeScript, JSX, enums, decorators, `using` | Yes, no build step |
 | `jsr:`, `npm:` and `https:` imports | Yes, downloaded on first use and checked against `deno.lock` |
-| Import map, tasks and JSX settings in `deno.json` | Yes |
+| Import map, tasks, JSX settings and `workspace` in `deno.json` | Yes |
 | `Deno.serve`, `Deno.Command`, `Deno.env`, files, signals, stdin and stdout | Yes |
 | `Deno.openKv` | Yes, stored in SQLite. No queues or `watch` yet |
 | `Deno.cron` | Yes |
@@ -44,11 +44,11 @@ Tasks that call `deno` work too, because undeno puts itself in its place while a
 - **There is no sandbox.** undeno ignores `--allow-read`, `--allow-net` and the rest. The program can do whatever you can do, as with any Node program. undeno prints a warning unless you pass `-A`.
 - **Existing KV data does not come along.** undeno's KV file is its own format. It cannot open a file Deno wrote or reach a database on Deno Deploy, so export that data while Deploy is still running.
 - **`console.log` looks a little different.** Node formats objects its own way.
-- **Not there yet:** `Deno.upgradeWebSocket`, `Deno.listen` and `Deno.connect`, `Deno.dlopen`, `Deno.bench`, KV queues and `watch`, web `Worker`, Fresh, and import map `scopes`. Calling a missing function says so. [Pick one and add it](CONTRIBUTING.md).
+- **Not there yet:** `Deno.upgradeWebSocket`, `Deno.listen` and `Deno.connect`, `Deno.dlopen`, `Deno.bench`, KV queues and `watch`, web `Worker`, `localStorage`, importing text files, Fresh, import map `scopes`, and workspace members that import each other by name. Calling a missing function says so. [Pick one and add it](CONTRIBUTING.md).
 
 ## How it is tested
 
-Every change runs the same programs on real Deno and on undeno, on Linux and macOS with Node 22, 24 and 26. Their output and exit codes must match. The programs are in [`parity/cases`](parity/cases).
+Every change runs the same programs on real Deno and on undeno, on Linux with Node 22, 24 and 26, and on macOS with Node 24 and 26. Their output and exit codes must match. The programs are in [`parity/cases`](parity/cases).
 
 The tests of nine public Deno projects also run unchanged on both. Deno passes 352 of them and undeno 351. The one that differs runs `deno check`, which undeno does not have. The list is in [`parity/projects.json`](parity/projects.json).
 

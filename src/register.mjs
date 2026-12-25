@@ -7,7 +7,7 @@ import { findConfig, mapSpecifier } from "./config.mjs";
 import { ensureNpm, parseNpm } from "./npm.mjs";
 import { cacheDir, downloadModule, resolveJsr, sha256 } from "./remote.mjs";
 
-const config = findConfig(process.env.UNDENO_ENTRY_DIR ?? process.cwd(), process.env.UNDENO_CONFIG);
+const config = findConfig(process.env.UNDENO_ENTRY_DIR ?? process.cwd(), JSON.parse(process.env.UNDENO_OPTIONS ?? "{}"));
 const main = process.env.UNDENO_MAIN;
 const isPackage = (url) => url?.includes("/node_modules/");
 const isRemote = (url) => /^https?:/.test(url ?? "");

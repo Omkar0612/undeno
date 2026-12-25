@@ -183,6 +183,18 @@ for (const name of [
 globalThis.Deno = Deno;
 globalThis.self ??= globalThis;
 
+// Deno can fetch files of this computer, Node cannot.
+const nodeFetch = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  const address = input instanceof Request ? input.url : String(input);
+  if (!address.startsWith("file:")) return nodeFetch(input, init);
+  try {
+    return new Response((await Deno.open(new URL(address))).readable);
+  } catch (e) {
+    throw new TypeError("NetworkError when attempting to fetch resource", { cause: e });
+  }
+};
+
 // Browser-style dialogs, which Deno offers in the terminal.
 const ask = (question) => {
   if (!isatty(0)) return null;

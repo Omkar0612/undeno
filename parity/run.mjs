@@ -31,7 +31,10 @@ for (const name of cases) {
   const args = [...flags, file, "one", "--two=2"];
   const expected = run(deno, args);
   const actual = run(process.execPath, [path.join(here, "..", "bin", "undeno.mjs"), ...args]);
-  const same = expected.stdout === actual.stdout && expected.status === actual.status;
+  // Two programs that both crash are not the same. A case that ends with another code says so in a comment.
+  const wanted = Number(/^\/\/ exit code (\d+)/m.exec(fs.readFileSync(file, "utf8"))?.[1] ?? 0);
+  if (expected.status !== wanted) console.log(`Deno ended ${name} with ${expected.status}, not ${wanted}`);
+  const same = expected.stdout === actual.stdout && expected.status === wanted && actual.status === wanted;
   console.log(`${same ? "same     " : "DIFFERENT"} ${name}`);
   if (same) continue;
   failed++;
