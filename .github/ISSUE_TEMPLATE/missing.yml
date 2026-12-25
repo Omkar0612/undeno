@@ -1,0 +1,15 @@
+name: A Deno feature is missing
+description: Ask for a part of Deno that undeno does not have yet
+labels: [enhancement]
+body:
+  - type: input
+    id: feature
+    attributes:
+      label: Which feature
+      placeholder: Deno.upgradeWebSocket
+    validations: { required: true }
+  - type: textarea
+    id: use
+    attributes:
+      label: What your project uses it for
+      description: This decides what gets done first.

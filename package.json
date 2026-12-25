@@ -1,0 +1,35 @@
+{
+  "name": "undeno",
+  "version": "0.1.0",
+  "description": "Run your Deno project on Node.js without rewriting it",
+  "type": "module",
+  "bin": {
+    "undeno": "bin/undeno.mjs"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "parity": "node parity/run.mjs"
+  },
+  "repository": "github:Omkar0612/undeno",
+  "license": "MIT",
+  "author": "Omkar Parab",
+  "keywords": [
+    "deno",
+    "node",
+    "migration",
+    "typescript",
+    "jsr",
+    "deno-kv",
+    "runtime"
+  ],
+  "dependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

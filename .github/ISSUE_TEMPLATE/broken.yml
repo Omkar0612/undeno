@@ -1,0 +1,23 @@
+name: My project does not run
+description: Something works in Deno but not in undeno
+labels: [bug]
+body:
+  - type: textarea
+    id: code
+    attributes:
+      label: Code that shows the problem
+      description: A few lines, or a link to the project and the command you ran.
+      render: ts
+    validations: { required: true }
+  - type: textarea
+    id: output
+    attributes:
+      label: What Deno prints, and what undeno prints
+      render: text
+    validations: { required: true }
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: From "node --version" and "npx undeno --version", and your operating system.
+    validations: { required: true }

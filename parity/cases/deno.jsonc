@@ -1,0 +1,8 @@
+{
+  // Comments and trailing commas are allowed here.
+  "imports": {
+    "#lib/": "./_lib/",
+    "@std/assert": "jsr:@std/assert@^1.0.0", /* used by jsr.ts */
+  },
+  "lock": false,
+}
