@@ -1,5 +1,5 @@
 // Runs the tests of real, unchanged Deno projects on Deno and on undeno, and compares how many pass.
-// Fails when undeno passes fewer than "atLeast" in projects.json. This runs other people's code: use it in CI.
+// Fails when undeno passes fewer than Deno does, up to "atLeast" in projects.json. This runs other people's code: use it in CI.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -31,8 +31,10 @@ for (const { repo, commit, cwd = ".", atLeast } of projects) {
   const top = (mark) => ours.match(new RegExp(`^${mark} (?!failing tests)`, "gm"))?.length ?? 0;
   const pass = top("✔");
   const fail = ours.split(/^✖ failing tests/m)[0].match(/^✖ /gm)?.length ?? 0;
-  if (pass < atLeast) failed = true;
-  console.log(`| ${repo} | ${deno[1]} / ${deno[2]} | ${pass} / ${fail}${pass < atLeast ? ` (expected ${atLeast})` : ""} |`);
+  // Some of these tests use the internet. When they fail in Deno as well, undeno is not to blame.
+  const expected = Math.min(atLeast, Number(deno[1]));
+  if (pass < expected) failed = true;
+  console.log(`| ${repo} | ${deno[1]} / ${deno[2]} | ${pass} / ${fail}${pass < expected ? ` (expected ${expected})` : ""} |`);
   if (String(pass) !== deno[1]) details.push(`\n### ${repo}: undeno\n` + ours.slice(-3500) + `\n--- Deno\n` + real.slice(-700));
 }
 console.log(details.join("\n"));
