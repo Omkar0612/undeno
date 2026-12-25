@@ -22,6 +22,7 @@ It needs Node.js 22.18 or later.
 | `Deno.openKv` | Yes, stored in SQLite. No queues or `watch` yet |
 | `Deno.cron` | Yes |
 | `Deno.test` with steps and hooks | Yes, through `node:test` |
+| `load`, `unload` and the other global events | Yes |
 
 ## How to use it
 
@@ -33,6 +34,8 @@ npx undeno task dev             # runs a task from deno.json
 npx undeno test                 # runs *_test.ts and *.test.ts
 npx undeno serve app.ts         # serves "export default { fetch }"
 ```
+
+The first run can take a while, because it downloads what your project imports.
 
 Tasks that call `deno` work too, because undeno puts itself in its place while a task runs. Your project files are not changed. Downloads go to a cache folder in your home folder.
 
@@ -47,7 +50,9 @@ Tasks that call `deno` work too, because undeno puts itself in its place while a
 
 Every change runs the same programs on real Deno and on undeno, on Linux and macOS with Node 22, 24 and 26. Their output and exit codes must match. The programs are in [`parity/cases`](parity/cases).
 
-That comparison has already caught things a rewrite by hand would miss:
+The tests of nine public Deno projects also run unchanged on both. Deno passes 352 of them and undeno 351. The one that differs runs `deno check`, which undeno does not have. The list is in [`parity/projects.json`](parity/projects.json).
+
+The comparison has already caught things a rewrite by hand would miss:
 
 - In `Deno.cron`, weekday `1` is **Sunday**. In normal cron it is Monday. A schedule copied to another scheduler can run a day off.
 - KV sorts bigint keys **before** number keys. Deno's documentation says the opposite.
