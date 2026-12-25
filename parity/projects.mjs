@@ -13,7 +13,7 @@ const env = { ...process.env, NO_COLOR: "1", ...Object.fromEntries(names.map((n)
 delete env.GITHUB_TOKEN;
 
 const run = (command, args, cwd) => {
-  const { stdout, stderr } = spawnSync(command, args, { cwd, env, encoding: "utf8", timeout: 300000, maxBuffer: 1 << 28 });
+  const { stdout, stderr } = spawnSync(command, args, { cwd, env, encoding: "utf8", timeout: 120000, killSignal: "SIGKILL", maxBuffer: 1 << 28 });
   return stdout + stderr;
 };
 let failed = false;

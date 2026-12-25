@@ -1,9 +1,10 @@
 // Downloads https: and jsr: modules into a cache, and checks them against deno.lock.
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const cacheDir = process.env.UNDENO_DIR ??
   path.join(process.env.XDG_CACHE_HOME ?? process.env.LOCALAPPDATA ?? path.join(os.homedir(), ".cache"), "undeno");
@@ -11,13 +12,7 @@ const JSR = process.env.JSR_URL ?? "https://jsr.io/";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
-// Module resolution is synchronous and fetch is not, so a short-lived process does the download.
-// ponytail: one process per file on the first run only. Crawl the graph in parallel if big projects start slowly.
-const DOWNLOAD = `
-const res = await fetch(process.argv[1], { headers: { accept: "*/*", "user-agent": "undeno" } });
-if (!res.ok) { process.stderr.write(res.status + " " + res.statusText); process.exit(1); }
-const body = Buffer.from(await res.arrayBuffer()).toString("base64");
-process.stdout.write(JSON.stringify({ url: res.url, type: res.headers.get("content-type") ?? "", body }));`;
+const downloader = fileURLToPath(new URL("./download.mjs", import.meta.url));
 
 /** Returns { url, type, source } where url is the address after redirects. */
 export function download(url, { fresh = false } = {}) {
@@ -25,25 +20,15 @@ export function download(url, { fresh = false } = {}) {
   if (protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(hostname)) {
     throw new Error(`undeno only imports over https: ${url}`);
   }
-  const file = path.join(cacheDir, "remote", sha256(url) + ".json");
+  const folder = path.join(cacheDir, "remote");
+  const file = path.join(folder, sha256(url) + ".json");
   if (fresh || !fs.existsSync(file)) {
-    let answer;
-    try {
-      const env = { ...process.env };
-      delete env.NODE_OPTIONS;
-      answer = execFileSync(process.execPath, ["--input-type=module", "-e", DOWNLOAD, url], {
-        env,
-        maxBuffer: 1 << 28,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-    } catch (e) {
-      const reason = String(e.stderr ?? e.message).trim().split("\n").find((l) => /\w/.test(l)) ?? "";
-      throw new Error(`Could not download ${url}: ${reason}`);
-    }
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const partial = `${file}.${process.pid}`;
-    fs.writeFileSync(partial, answer);
-    fs.renameSync(partial, file);
+    const { status, stderr } = spawnSync(process.execPath, [downloader, url, folder], {
+      env: { ...process.env, NODE_OPTIONS: "" },
+      encoding: "utf8",
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    if (status !== 0) throw new Error(`Could not download ${url}: ${stderr.trim()}`);
   }
   const { url: finalUrl, type, body } = JSON.parse(fs.readFileSync(file, "utf8"));
   return { url: finalUrl, type, source: Buffer.from(body, "base64") };

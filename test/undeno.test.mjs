@@ -166,7 +166,7 @@ test("tasks run deno commands through undeno", async () => {
     "sub/x.txt": "",
   });
   assert.equal((await undeno(path.join(dir, "sub"), "task", "hello", "it's")).out, "from-task it's\n");
-  assert.equal((await undeno(dir, "task", "all")).out, "from-task -\nlast\n");
+  assert.equal((await undeno(dir, "task", "all")).out.replace("\r", ""), "from-task -\nlast\n");
   assert.equal((await undeno(dir, "task", "bad")).code, 4);
   assert.match((await undeno(dir, "task")).out, /- hello\n    deno run/);
   assert.match((await undeno(dir, "task", "nope")).err, /Task not found: nope/);
