@@ -33,7 +33,7 @@ const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 22 || (major === 22 && minor < 18)) fail(`needs Node.js 22.18 or later, this is ${process.versions.node}`);
 
 const VALUE_FLAGS = new Set(["-c", "--config", "--filter", "--port", "--host", "--import-map", "--lock", "--location", "--seed", "--log-level", "-L", "--v8-flags", "--ext", "--cert"]);
-const IGNORED = /^(-[ARWNESI]|--(allow|deny|ignore|unstable|no-|check|lock|frozen|cached-only|reload|parallel|permission-set|trace-leaks|coverage|fail-fast|doc|quiet|vendor|node-modules-dir|import-map|location|seed|log-level|v8-flags|ext|cert|minimum-dependency-age)\S*|-[rqLP])/;
+const IGNORED = /^(-[ARWNESI]|--(allow|deny|ignore|unstable|no-|check|lock|frozen|cached-only|reload|parallel|permission-set|trace-leaks|shuffle|coverage|fail-fast|doc|quiet|vendor|node-modules-dir|import-map|location|seed|log-level|v8-flags|ext|cert|minimum-dependency-age)\S*|-[rqLP])/;
 
 function parse(argv) {
   const options = { node: [], scoped: false, all: false };
@@ -49,7 +49,7 @@ function parse(argv) {
     else if (flag === "--filter") options.filter = value;
     else if (flag === "--port") options.port = value;
     else if (flag === "--host") options.host = value;
-    else if (flag === "--env-file" || flag === "--env") options.node.push(`--env-file=${value ?? ".env"}`);
+    else if (flag === "--env-file" || flag === "--env") options.node.push(`--env-file-if-exists=${value ?? ".env"}`);
     else if (/^--(watch|inspect(-brk|-wait)?)$/.test(flag)) options.node.push(value === undefined || flag === "--watch" ? flag : `${flag}=${value}`);
     else if (["-A", "--allow-all"].includes(flag)) options.all = true;
     else if (["-q", "--quiet"].includes(flag)) options.quiet = true;
