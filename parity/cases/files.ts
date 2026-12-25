@@ -51,4 +51,6 @@ show("temp", [dir.split("/").at(-1)!.startsWith("pre"), dir.endsWith("suf"), (aw
 await Deno.writeTextFile("stream.txt", ReadableStream.from(["a", "b"]));
 show("stream", await Deno.readTextFile("stream.txt"));
 show("fetch file", await (await fetch(new URL(`file://${Deno.cwd()}/a.txt`))).text());
+show("fetch file url", (await fetch(new URL(`file://${Deno.cwd()}/a.txt`))).url.endsWith("/a.txt"));
+await fails("fetch file with POST", () => fetch(new URL(`file://${Deno.cwd()}/a.txt`), { method: "POST" }));
 await fails("fetch missing file", () => fetch(new URL(`file://${Deno.cwd()}/none`)));

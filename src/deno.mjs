@@ -188,8 +188,11 @@ const nodeFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const address = input instanceof Request ? input.url : String(input);
   if (!address.startsWith("file:")) return nodeFetch(input, init);
+  const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+  if (method.toUpperCase() !== "GET") throw new TypeError(`Fetching files only supports the GET method: received ${method}`);
   try {
-    return new Response((await Deno.open(new URL(address))).readable);
+    const response = new Response((await Deno.open(new URL(address))).readable);
+    return Object.defineProperty(response, "url", { value: address });
   } catch (e) {
     throw new TypeError("NetworkError when attempting to fetch resource", { cause: e });
   }

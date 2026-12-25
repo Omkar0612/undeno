@@ -15,7 +15,7 @@ const HELP = `Run your Deno project on Node.js without rewriting it.
 
 Options that go before the file name:
   -c, --config <file>    use this deno.json
-  --lock=<file>          use this deno.lock (--no-lock: use none)
+  --lock <file>          use this deno.lock (--no-lock: use none)
   --frozen               refuse anything that is not in deno.lock
   --env-file[=<file>]    load environment variables
   --watch                restart when a file changes
@@ -34,7 +34,7 @@ const fail = (message, code = 1) => {
 const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 22 || (major === 22 && minor < 18)) fail(`needs Node.js 22.18 or later, this is ${process.versions.node}`);
 
-const VALUE_FLAGS = new Set(["-c", "--config", "--filter", "--port", "--host", "--import-map", "--location", "--seed", "--log-level", "-L", "--v8-flags", "--ext", "--cert"]);
+const VALUE_FLAGS = new Set(["-c", "--config", "--filter", "--port", "--host", "--import-map", "--lock", "--location", "--seed", "--log-level", "-L", "--v8-flags", "--ext", "--cert"]);
 const IGNORED = /^(-[ARWNESI]|--(allow|deny|ignore|unstable|no-|check|cached-only|reload|parallel|permission-set|trace-leaks|shuffle|coverage|fail-fast|doc|quiet|vendor|node-modules-dir|import-map|location|seed|log-level|v8-flags|ext|cert|minimum-dependency-age)\S*|-[rqLP])/;
 
 function parse(argv) {
@@ -127,7 +127,7 @@ function test(argv) {
 
 async function task(argv) {
   const { options, rest: [name, ...args] } = parse(argv);
-  const { dir, tasks } = findConfig(process.cwd(), configOptions(options));
+  const { taskDir, tasks } = findConfig(process.cwd(), configOptions(options));
   const describe = (t) => typeof t === "string" ? t : t.command ?? "";
   if (!name) {
     for (const [key, value] of Object.entries(tasks)) console.log(`- ${key}\n    ${describe(value)}`);
@@ -144,6 +144,7 @@ async function task(argv) {
     const quoted = extra.map((a) => process.platform === "win32" ? `"${a}"` : `'${a.replaceAll("'", `'\\''`)}'`);
     const line = [command, ...quoted].join(" ");
     console.error(`Task ${key} ${line}`);
+    const dir = taskDir(key);
     const bins = [path.dirname(denoShim()), path.join(dir, "node_modules", ".bin")];
     const code = await new Promise((resolve) =>
       spawn(line, {

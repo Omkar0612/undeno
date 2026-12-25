@@ -31,8 +31,9 @@ function lockedTree(lock, direct) {
 function checkIntegrity(home, lock) {
   if (!Object.keys(lock.npm).length && !lock.frozen) return;
   const { packages } = JSON.parse(fs.readFileSync(path.join(home, "node_modules", ".package-lock.json"), "utf8"));
-  for (const [folder, { version, integrity }] of Object.entries(packages)) {
-    const id = `${folder.split("node_modules/").at(-1)}@${version}`;
+  for (const [folder, { name, version, integrity }] of Object.entries(packages)) {
+    // "name" is only there when a package is installed under another name.
+    const id = `${name ?? folder.split("node_modules/").at(-1)}@${version}`;
     const problem = !lock.npm[id] ? lock.frozen && "is not in deno.lock" : integrity && lock.npm[id] !== integrity && "does not match deno.lock";
     if (problem) {
       fs.rmSync(home, { recursive: true, force: true });

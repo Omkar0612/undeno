@@ -193,6 +193,11 @@ test("a locked version stays, although there is a newer one", async () => {
   const other = project({ ...files, "deno.lock": "", "other.lock": files["deno.lock"] });
   fs.rmSync(path.join(other, "deno.lock"));
   assert.equal((await undeno(other, "run", "-A", "--lock=other.lock", "main.ts")).out, "older\n");
+  assert.equal((await undeno(other, "run", "-A", "--lock", "other.lock", "main.ts")).out, "older\n");
+  fs.writeFileSync(path.join(other, "deno.json"), JSON.stringify({ ...files["deno.json"], lock: "other.lock" }));
+  assert.equal((await undeno(other, "run", "-A", "main.ts")).out, "older\n");
+  fs.writeFileSync(path.join(other, "deno.json"), JSON.stringify({ ...files["deno.json"], lock: { path: "other.lock", frozen: true } }));
+  assert.match((await undeno(other, "run", "-A", "main.ts")).err, /is not in deno\.lock/);
 });
 
 test("deno.lock redirects", async () => {
@@ -229,6 +234,33 @@ test("workspace members use the import map and lock file of the root", async () 
   });
   const result = await undeno(path.join(dir, "api"), "run", "-A", "main.ts");
   assert.equal(result.out, "older shared own\n", result.err);
+});
+
+test("a task of the workspace root runs in the root", async () => {
+  const dir = project({
+    "deno.json": { workspace: ["./api"], tasks: { where: "deno run -A where.ts", both: "echo root" } },
+    "where.ts": 'console.log("root");',
+    "api/deno.json": { tasks: { both: "echo member" } },
+  });
+  assert.equal((await undeno(path.join(dir, "api"), "task", "where")).out, "root\n");
+  assert.equal((await undeno(path.join(dir, "api"), "task", "both")).out.trim(), "member");
+});
+
+test("npm packages installed under another name are checked too", async () => {
+  const main = 'import "npm:glob@10.4.5"; console.log("ran");';
+  const free = project({ "main.ts": main, "deno.json": {} });
+  assert.equal((await undeno(free, "run", "-A", "main.ts")).out, "ran\n");
+  // The lock file is made from what npm installed, with real package names, as Deno writes it.
+  const home = fs.readdirSync(path.join(cache, "npm")).map((d) => path.join(cache, "npm", d, "node_modules", ".package-lock.json"))
+    .find((f) => fs.existsSync(f) && fs.readFileSync(f, "utf8").includes("string-width-cjs"));
+  const npm = Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(home, "utf8")).packages).map(([folder, p]) =>
+    [`${p.name ?? folder.split("node_modules/").at(-1)}@${p.version}`, { integrity: p.integrity }]));
+  const lock = { version: "5", specifiers: { "npm:glob@10.4.5": "10.4.5" }, npm };
+  const good = await undeno(project({ "main.ts": main, "deno.json": {}, "deno.lock": lock }), "run", "-A", "--frozen", "main.ts");
+  assert.equal(good.out, "ran\n", good.err);
+  const aliased = Object.keys(npm).find((id) => id.startsWith("wrap-ansi@7"));
+  const bad = { ...lock, npm: { ...npm, [aliased]: { integrity: "sha512-AAAA" } } };
+  assert.match((await undeno(project({ "main.ts": main, "deno.json": {}, "deno.lock": bad }), "run", "-A", "main.ts")).err, /wrap-ansi@7\S* does not match/);
 });
 
 test("a test cannot end the run as if it passed", async () => {

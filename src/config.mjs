@@ -25,13 +25,17 @@ export function findConfig(from, { config: explicit, lock: lockFile, noLock, fro
   }
   const own = file ? read(file) : { dir: path.resolve(from), imports: {}, tasks: {} };
   const root = file && !own.workspace ? workspaceRoot(own.dir) : null;
-  const lock = lockFile ? path.resolve(lockFile) : path.join((root ?? own).dir, "deno.lock");
+  // "lock" can be false, a path, or { path, frozen }.
+  const setting = (root ?? own).lock;
+  const { path: lockPath = "deno.lock", frozen: alwaysFrozen } = typeof setting === "string" ? { path: setting } : setting || {};
+  const lock = lockFile ? path.resolve(lockFile) : path.resolve((root ?? own).dir, lockPath);
   return {
     ...own,
     imports: { ...root?.imports, ...own.imports },
     compilerOptions: { ...root?.compilerOptions, ...own.compilerOptions },
     tasks: { ...root?.tasks, ...own.tasks },
-    lock: readLock(noLock || own.lock === false || root?.lock === false ? null : lock, frozen),
+    taskDir: (name) => name in own.tasks || !root ? own.dir : root.dir,
+    lock: readLock(noLock || (setting === false && !lockFile) ? null : lock, frozen ?? alwaysFrozen),
   };
 }
 
