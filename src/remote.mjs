@@ -103,7 +103,7 @@ export function resolveJsr(specifier, lock) {
     version = pick(false) ?? pick(true);
     if (!version) throw new Error(`JSR has no version of ${name} that fits "${range}"`);
   }
-  const target = jsrManifest(name, version, lock).exports[subpath ? "." + subpath : "."];
+  const target = jsrManifest(name, version, lock).exports[subpath.length > 1 ? "." + subpath : "."];
   if (!target) throw new Error(`jsr:${name}@${version} has no export "${subpath || "."}"`);
   return new URL(target, `${JSR}${name}/${version}/`).href;
 }

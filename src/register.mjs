@@ -1,10 +1,11 @@
 // Loaded with `node --import`. Teaches Node Deno's import rules and adds the Deno global.
 import fs from "node:fs";
 import * as nodeModule from "node:module";
+import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { findConfig, mapSpecifier } from "./config.mjs";
 import { ensureNpm, parseNpm } from "./npm.mjs";
-import { downloadModule, resolveJsr } from "./remote.mjs";
+import { cacheDir, downloadModule, resolveJsr, sha256 } from "./remote.mjs";
 
 const config = findConfig(process.env.UNDENO_ENTRY_DIR ?? process.cwd(), process.env.UNDENO_CONFIG);
 const main = process.env.UNDENO_MAIN;
@@ -49,7 +50,7 @@ function load(url, context, next) {
 }
 
 // Node removes type annotations itself, quickly and without moving any line. The rest needs a real compiler:
-// JSX, enums, namespaces and decorators, and "using" before Node 24.
+// JSX, enums, namespaces, decorators, types imported like values, and "using" before Node 24.
 const NEEDS_COMPILER = parseInt(process.versions.node) < 24
   ? /^\s*@[\w.]+|\busing\s+\w+\s*=/m
   : /^\s*@[\w.]+/m;
@@ -58,22 +59,40 @@ function toJavaScript(source, extension, url) {
   if (extension.length === 2 && !NEEDS_COMPILER.test(source)) {
     if (extension === "js") return source;
     try {
-      return nodeModule.stripTypeScriptTypes(source);
+      const code = nodeModule.stripTypeScriptTypes(source);
+      if (config.compilerOptions?.verbatimModuleSyntax || !hasUnusedImport(code)) return code;
     } catch (e) {
       if (e.code !== "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX") throw e;
     }
   }
   const { compilerOptions = {} } = config;
   const newJsx = compilerOptions.jsx === "precompile" || /@jsxImportSource\s/.test(source);
-  return nodeModule.createRequire(import.meta.url)("esbuild").transformSync(source, {
+  const options = {
     loader: extension,
     target: `node${process.versions.node}`,
     sourcemap: "inline",
     sourcefile: url,
-    tsconfigRaw: {
-      compilerOptions: { ...compilerOptions, ...(newJsx && { jsx: "react-jsx" }) },
-    },
-  }).code;
+    tsconfigRaw: { compilerOptions: { ...compilerOptions, ...(newJsx && { jsx: "react-jsx" }) } },
+  };
+  const cached = path.join(cacheDir, "compiled", sha256(JSON.stringify([source, options])) + ".js");
+  if (fs.existsSync(cached)) return fs.readFileSync(cached, "utf8");
+  const { code } = nodeModule.createRequire(import.meta.url)("esbuild").transformSync(source, options);
+  fs.mkdirSync(path.dirname(cached), { recursive: true });
+  fs.writeFileSync(`${cached}.${process.pid}`, code);
+  fs.renameSync(`${cached}.${process.pid}`, cached);
+  return code;
+}
+
+// `import { SomeType } from "./types.ts"` without the word "type" is allowed in Deno, which leaves the import out.
+// With the types gone, such a name appears nowhere else in the file. Being wrong here only costs a compilation.
+function hasUnusedImport(code) {
+  for (const [, first = "", names = ""] of code.matchAll(/^\s*import\s+([\w$]+)?\s*,?\s*(\{[^}]*\}|\*\s*as\s+[\w$]+)?\s*from\b/gm)) {
+    const locals = names.replace(/[{}]/g, "").split(",").map((n) => n.trim().split(/\s+as\s+/).at(-1));
+    for (const name of [first, ...locals]) {
+      if (/^[\w$]+$/.test(name) && code.split(new RegExp(`(?<![\\w$])${name.replaceAll("$", "\\$")}(?![\\w$])`)).length <= 2) return true;
+    }
+  }
+  return false;
 }
 
 // Node 24 has import.meta.main for the main file only when Node itself starts it, so undeno always sets it.

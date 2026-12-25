@@ -1,13 +1,11 @@
 [
-  { "repo": "kawarimidoll/pax.deno.dev", "commit": "a8aadec", "atLeast": 0 },
-  { "repo": "kawarimidoll/deno-github-contributions-api", "commit": "d5dd0f4", "atLeast": 0 },
-  { "repo": "ssuyu0829/food-log", "commit": "8fd68df", "cwd": "supabase/functions/_shared", "atLeast": 0 },
-  { "repo": "arthrod/open-docs", "commit": "851f05f", "atLeast": 0 },
-  { "repo": "guildenstern70/SmartDeno", "commit": "fd98c33", "atLeast": 0 },
-  { "repo": "0f-0b/kv-relay", "commit": "0761957", "atLeast": 0 },
-  { "repo": "5ouma/reproxy", "commit": "3d5a175", "atLeast": 0 },
-  { "repo": "synit-io/kvMagicLinkAuth", "commit": "ec6f034", "atLeast": 0 },
-  { "repo": "Danushka-Madushan/burnlink", "commit": "e9a2215", "atLeast": 0 },
-  { "repo": "SSbit01/secure-otp-server", "commit": "c63c8f3", "atLeast": 0 },
-  { "repo": "Atticus64/BibleApi", "commit": "d7783f0", "atLeast": 0 }
+  {"repo": "kawarimidoll/pax.deno.dev", "commit": "a8aadec", "atLeast": 17},
+  {"repo": "kawarimidoll/deno-github-contributions-api", "commit": "d5dd0f4", "atLeast": 15},
+  {"repo": "ssuyu0829/food-log", "commit": "8fd68df", "cwd": "supabase/functions/_shared", "atLeast": 96},
+  {"repo": "arthrod/open-docs", "commit": "851f05f", "atLeast": 151},
+  {"repo": "guildenstern70/SmartDeno", "commit": "fd98c33", "atLeast": 6},
+  {"repo": "5ouma/reproxy", "commit": "3d5a175", "atLeast": 4},
+  {"repo": "synit-io/kvMagicLinkAuth", "commit": "ec6f034", "atLeast": 50},
+  {"repo": "Danushka-Madushan/burnlink", "commit": "e9a2215", "atLeast": 8},
+  {"repo": "Atticus64/BibleApi", "commit": "d7783f0", "atLeast": 4}
 ]

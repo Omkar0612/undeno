@@ -140,7 +140,7 @@ test("deno.lock is respected", async () => {
 test("jsr packages", async () => {
   const dir = project({
     "deno.json": { imports: { greet: "jsr:@me/greet@^1.0.0" } },
-    "main.ts": 'import { hello } from "greet"; import { name } from "greet/name"; console.log(hello(), name);',
+    "main.ts": 'import { hello } from "greet"; import { name } from "greet/name"; import "jsr:@me/greet@1/"; console.log(hello(), name);',
     "bad.ts": 'import "jsr:@me/greet@2";',
     "none.ts": 'import "jsr:@me/greet@9";',
   });
